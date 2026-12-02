@@ -15,6 +15,7 @@
 #   7. The Brewfile, installed as the owner account
 #   8. Firewall on
 #   9. FileVault: reported, not changed (see the tutorial)
+#  10. ujust and the dotfiles sync (files/ in this repository)
 #
 # Steps 3 and 4 are Homebrew's own "dedicated managing account" pattern:
 # https://docs.brew.sh/Homebrew-for-Mac-Admins
@@ -27,6 +28,7 @@ BREW_PREFIX=/opt/homebrew
 APPDIR=/Applications/Homebrew
 here="$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 BREWFILE="${BREWFILE:-${here}/Brewfile}"
+FILES="${here}/files"
 
 dry_run=0
 assume_yes=0
@@ -35,7 +37,7 @@ for arg in "$@"; do
 	--dry-run) dry_run=1 ;;
 	--yes | -y) assume_yes=1 ;;
 	-h | --help)
-		sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+		sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 		exit 0
 		;;
 	*)
@@ -69,6 +71,7 @@ preflight() {
 	[[ ${EUID} -ne 0 ]] || die "run as an administrator, not as root; it asks for sudo when needed"
 	id -Gn | tr ' ' '\n' | grep -qx admin || die "$(id -un) is not an administrator"
 	[[ -f ${BREWFILE} ]] || die "no Brewfile at ${BREWFILE}"
+	[[ -d ${FILES} ]] || die "no files/ beside setup.sh at ${FILES}"
 	if [[ ${dry_run} == 0 ]]; then
 		say "This sets up this Mac for every account on it. docs/tutorial.md explains each step."
 		note "It needs sudo; macOS asks for your password (or Touch ID, once step 6 is done)."
@@ -254,6 +257,31 @@ step_filevault() {
 	note "Homebrew owner's secure token: $(sysadminctl -secureTokenStatus "${BREW_OWNER}" 2>&1 | sed 's/.*Secure token is //')"
 }
 
+step_ujust() {
+	say "10. ujust and the dotfiles sync"
+	note "ujust runs this Mac's recipes, as on daily-driver-os. A launchd agent keeps"
+	note "every account's dotfiles up to date at login and daily."
+	# Each file lands at its path under files/, owned by root: launchd refuses
+	# an agent that anyone else can change.
+	local rel mode changed=()
+	while IFS= read -r rel; do
+		cmp -s "${FILES}/${rel}" "/${rel}" || changed+=("${rel}")
+	done < <(cd "${FILES}" && find . -type f | sed 's#^\./##' | sort)
+	if ((${#changed[@]} == 0)); then
+		note "up to date"
+		return
+	fi
+	note "to install or update: ${changed[*]}"
+	confirm "Install them?" || return 0
+	for rel in "${changed[@]}"; do
+		mode=0644
+		[[ -x ${FILES}/${rel} ]] && mode=0755
+		run sudo /usr/bin/install -d -o root -g wheel -m 0755 "/$(dirname "${rel}")"
+		run sudo /usr/bin/install -o root -g wheel -m "${mode}" "${FILES}/${rel}" "/${rel}"
+	done
+	note "The sync starts in each account at its next login. To apply your dotfiles now: ujust dotfiles"
+}
+
 preflight
 step_name
 step_clt
@@ -264,6 +292,7 @@ step_touch_id
 step_bundle
 step_firewall
 step_filevault
+step_ujust
 
 say "This Mac is set up."
 note "Each account (yours included) now sets up its own settings with its dotfiles:"

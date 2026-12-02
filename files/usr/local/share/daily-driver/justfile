@@ -1,0 +1,44 @@
+# This Mac's recipes, from daily-driver-mac. Run them with ujust.
+# Recipe names match daily-driver-os's wherever they do the same thing.
+
+# List the recipes
+default:
+    @just --justfile "{{ justfile() }}" --list
+
+# Apply or update your dotfiles (chezmoi), answering what they ask. After the first time they update at every login and daily.
+[group('Daily driver')]
+dotfiles repo="":
+    #!/bin/bash
+    set -euo pipefail
+    PATH="/opt/homebrew/bin:${PATH}"
+    repo={{ quote(repo) }}
+    if ! command -v chezmoi >/dev/null; then
+        echo "chezmoi is missing. Ask an administrator to rerun daily-driver-mac's setup.sh." >&2
+        exit 1
+    fi
+    if [[ -z ${repo} && -d "$(chezmoi source-path)/.git" ]]; then
+        # Pull, ask anything new, and settle files you changed here.
+        chezmoi update --init
+    elif [[ -n ${repo} ]]; then
+        # A GitHub user means <user>/dotfiles.
+        chezmoi init --apply "${repo}"
+    else
+        echo "No dotfiles here yet: ujust dotfiles <github-user or https URL>" >&2
+        exit 1
+    fi
+    echo "Applied. They update at every login and daily; to settle anything by hand: ujust dotfiles"
+
+# Update the tools and apps every account shares (administrators only)
+[group('Daily driver')]
+update:
+    #!/bin/bash
+    set -euo pipefail
+    if ! id -Gn | tr ' ' '\n' | grep -qx admin; then
+        echo "An administrator updates the shared tools and apps. Your dotfiles update themselves." >&2
+        exit 1
+    fi
+    # The owner account can't read your home, so run from somewhere it can.
+    cd /
+    /opt/homebrew/bin/brew as-brew-user update
+    /opt/homebrew/bin/brew as-brew-user upgrade
+    echo "macOS itself updates in System Settings > General > Software Update."
