@@ -1,0 +1,23 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Shellcheck
+        run: brew install shellcheck && shellcheck setup.sh
+      - name: Every Brewfile entry exists
+        run: |
+          brew bundle list --formula --file=Brewfile | xargs brew info --formula >/dev/null
+          brew bundle list --cask --file=Brewfile | xargs brew info --cask >/dev/null
+      - name: setup.sh, dry run
+        run: bash setup.sh --dry-run
