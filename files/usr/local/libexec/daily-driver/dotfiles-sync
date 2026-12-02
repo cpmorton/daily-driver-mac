@@ -1,0 +1,53 @@
+#!/bin/bash
+# Keep your home in step with your dotfiles repository (chezmoi), with nobody
+# at the keyboard. launchd runs this in every account at login and daily
+# (/Library/LaunchAgents/io.github.cpmorton.daily-driver.dotfiles-sync.plist).
+# The Mac twin of daily-driver-os's dotfiles-sync.
+#   - Nothing applied in this account yet: does nothing. The first apply is
+#     yours (the dotfiles one-liner, or ujust dotfiles <github-user>).
+#   - After that: chezmoi update. A file changed here since chezmoi last wrote
+#     it stops the update instead of being overwritten.
+# Anything that needs a person ends in one notification: run `ujust dotfiles`.
+# Log: ~/Library/Logs/daily-driver/dotfiles-sync.log
+set -euo pipefail
+# launchd starts jobs with a minimal PATH.
+export PATH="/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+log_dir="${HOME}/Library/Logs/daily-driver"
+log="${log_dir}/dotfiles-sync.log"
+mkdir -p "${log_dir}"
+# Keep one old log; this one starts over past 1 MB.
+if [[ -f ${log} && $(stat -f %z "${log}") -gt 1048576 ]]; then
+	mv -f "${log}" "${log}.old"
+fi
+exec >>"${log}" 2>&1
+echo "== $(date '+%Y-%m-%d %H:%M:%S')"
+
+notify() {
+	echo "dotfiles-sync: $1"
+	# Fixed messages only: nothing from outside goes into the AppleScript.
+	osascript -e "display notification \"$1\" with title \"Your dotfiles need you\"" >/dev/null 2>&1 || true
+}
+
+if ! command -v chezmoi >/dev/null 2>&1; then
+	echo "no chezmoi on this Mac; nothing to do"
+	exit 0
+fi
+src="$(chezmoi source-path 2>/dev/null || true)"
+if [[ -z ${src} || ! -d ${src}/.git ]]; then
+	echo "no dotfiles applied in this account; nothing to do"
+	exit 0
+fi
+
+# Login can beat the network. Wait up to two minutes, then try anyway; a
+# failure ends in the notification.
+for _ in $(seq 24); do
+	scutil -r github.com 2>/dev/null | grep -q '^Reachable' && break
+	sleep 5
+done
+
+if ! chezmoi update --no-tty --error-on-conflict </dev/null; then
+	notify "They couldn't update on their own. In Terminal: ujust dotfiles"
+	exit 1
+fi
+echo "updated"

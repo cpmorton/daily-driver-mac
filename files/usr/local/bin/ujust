@@ -1,0 +1,15 @@
+#!/bin/bash
+# ujust on a Mac: this Mac's recipes, run with just in your home directory.
+# The same command as on daily-driver-os, where Universal Blue's ujust does the
+# same with the image's recipes. Installed by setup.sh step 10.
+#   ujust            list the recipes
+#   ujust dotfiles   apply or update your dotfiles now
+set -euo pipefail
+
+justfile="${UJUST_JUSTFILE:-/usr/local/share/daily-driver/justfile}" # override for tests
+just="$(command -v just || echo /opt/homebrew/bin/just)"
+if [[ ! -x ${just} ]]; then
+	echo "ujust needs just. Ask an administrator to rerun daily-driver-mac's setup.sh." >&2
+	exit 1
+fi
+exec "${just}" --justfile "${justfile}" --working-directory "${HOME}" "$@"

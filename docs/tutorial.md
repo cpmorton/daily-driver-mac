@@ -2,11 +2,11 @@
 
 Each step says what it does and why, how to do it by hand, the command that
 does the same thing, and what you can choose. [`setup.sh`](../setup.sh) runs
-steps 1 to 9 in this order with these numbers, asking before each change, so
+steps 1 to 10 in this order with these numbers, asking before each change, so
 you can read a step here and then let the script do it, or do it yourself.
 
-Steps 1 to 9 are for the whole Mac, done once by an administrator. Steps 10
-and 11 are for each person, in their own account.
+Steps 1 to 10 are for the whole Mac, done once by an administrator. Steps 11
+and 12 are for each person, in their own account.
 
 Apple Silicon only. Paths are for macOS 15 Sequoia and macOS 26 Tahoe; 🍎 is
 the Apple menu.
@@ -101,7 +101,7 @@ edits to `/etc/pam.d/sudo` don't.
 
 ## 7. Shared tools and apps
 
-**Why:** one copy of each tool for every account: git, gh, chezmoi, mise,
+**Why:** one copy of each tool for every account: git, gh, chezmoi, mise, just,
 Neovim, Starship, Colima and Docker's CLI, Ollama, Ghostty, VS Code,
 Secretive. Each person's own versions of Python, Node and the like come later,
 per account, through mise.
@@ -140,7 +140,33 @@ reports FileVault's state. Your iCloud account can hold it, or you keep it
 somewhere safe yourself, or a company's MDM escrows it. Lose your password and
 the key, and the data is gone.
 
-## 10. An account for each person
+## 10. ujust and the dotfiles sync
+
+**Why:** the same two conveniences daily-driver-os has, so a person moving
+between the two doesn't have to think about which machine they're on.
+
+- `ujust` runs this Mac's recipes: `ujust` alone lists them, `ujust dotfiles`
+  applies or updates your dotfiles now, and `ujust update` (administrators)
+  upgrades the shared tools and apps. On daily-driver-os, `ujust` is Universal
+  Blue's; here it's a few lines that run [just](https://just.systems/) against
+  a recipe file this repository installs.
+- A launchd agent runs in every account at login and daily at 10:00, and
+  pulls and applies that account's dotfiles. It does nothing until the person
+  has applied them once (step 12), never overwrites a file they changed by
+  hand, and posts a notification when it needs them. Its log is
+  `~/Library/Logs/daily-driver/dotfiles-sync.log`.
+
+**By hand:** copy each file under [`files/`](../files) to the same path on
+the Mac, owned by root. launchd refuses an agent that anyone else can change.
+
+**Command:** `setup.sh` does the copying. Each account picks up the agent at
+its next login.
+
+**Your choice:** skip it, and people run `chezmoi update` themselves when they
+want the latest. To change when the daily run happens, edit
+`StartCalendarInterval` in the agent's plist.
+
+## 11. An account for each person
 
 **Why:** each person's settings, keys and language versions stay in their own
 home; the tools from step 7 are shared.
@@ -152,7 +178,7 @@ change the Brewfile need administrator.
 **Command:** `sudo sysadminctl -addUser <name> -fullName "<Full Name>" -password -`
 (it asks for the password).
 
-## 11. Your own settings
+## 12. Your own settings
 
 In your own account, run the dotfiles one-liner:
 
@@ -175,5 +201,5 @@ Claude Code in your home, and nothing outside it. Then, by hand:
 
 Under MDM, the name, the firewall and FileVault (steps 1, 8 and 9) come from
 configuration profiles, and FileVault's recovery key goes to the MDM. Steps 2
-to 7 become a script or package the MDM runs. Either way, the steps here are
+to 7, and 10, become a script or package the MDM runs. Either way, the steps here are
 the checklist of what it has to cover.

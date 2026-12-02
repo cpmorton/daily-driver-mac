@@ -11,6 +11,7 @@ brew "git"
 brew "gh"
 brew "chezmoi"
 brew "mise"
+brew "just"          # runs ujust's recipes (step 10)
 
 # Shell
 brew "starship"

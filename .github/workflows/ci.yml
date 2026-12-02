@@ -13,11 +13,62 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Tools
+        run: brew install shellcheck just chezmoi
       - name: Shellcheck
-        run: brew install shellcheck && shellcheck setup.sh
+        run: shellcheck setup.sh files/usr/local/bin/ujust files/usr/local/libexec/daily-driver/dotfiles-sync
       - name: Every Brewfile entry exists
         run: |
           brew bundle list --formula --file=Brewfile | xargs brew info --formula >/dev/null
           brew bundle list --cask --file=Brewfile | xargs brew info --cask >/dev/null
+      - name: The launchd agent is valid and runs the sync
+        run: |
+          plist=files/Library/LaunchAgents/io.github.cpmorton.daily-driver.dotfiles-sync.plist
+          plutil -lint "${plist}"
+          test "$(plutil -extract Label raw "${plist}")" = "$(basename "${plist}" .plist)"
+          test "$(plutil -extract ProgramArguments.0 raw "${plist}")" = /usr/local/libexec/daily-driver/dotfiles-sync
+      - name: ujust lists the recipes
+        env:
+          UJUST_JUSTFILE: ${{ github.workspace }}/files/usr/local/share/daily-driver/justfile
+        run: |
+          files/usr/local/bin/ujust | tee list.txt
+          grep -q 'dotfiles' list.txt
+          grep -q 'update' list.txt
+      - name: dotfiles-sync and ujust dotfiles, end to end
+        # A throwaway home and a local dotfiles repository with one file.
+        env:
+          UJUST_JUSTFILE: ${{ github.workspace }}/files/usr/local/share/daily-driver/justfile
+        run: |
+          set -x
+          sync="${PWD}/files/usr/local/libexec/daily-driver/dotfiles-sync"
+          ujust="${PWD}/files/usr/local/bin/ujust"
+          src="${RUNNER_TEMP}/src"
+          export HOME="${RUNNER_TEMP}/home"
+          mkdir -p "${HOME}"
+          log="${HOME}/Library/Logs/daily-driver/dotfiles-sync.log"
+          commit() { echo "$1" >"${src}/dot_hello"; git -C "${src}" add -A; git -C "${src}" -c user.name=ci -c user.email=ci@example.invalid commit -qm "$1"; }
+          git init -q "${src}"
+          commit one
+
+          # Nothing applied yet: does nothing, and says so in the log.
+          "${sync}"
+          grep -q 'nothing to do' "${log}"
+          test ! -e "${HOME}/.hello"
+
+          # The first apply is the person's own.
+          "${ujust}" dotfiles "file://${src}"
+          test "$(cat "${HOME}/.hello")" = one
+
+          # After that, the sync keeps it current.
+          commit two
+          "${sync}"
+          test "$(cat "${HOME}/.hello")" = two
+
+          # A file changed here stops the update instead of being overwritten.
+          echo mine >"${HOME}/.hello"
+          commit three
+          if "${sync}"; then exit 1; fi
+          test "$(cat "${HOME}/.hello")" = mine
+          grep -q "couldn't update on their own" "${log}"
       - name: setup.sh, dry run
         run: bash setup.sh --dry-run
